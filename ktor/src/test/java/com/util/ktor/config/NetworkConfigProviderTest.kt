@@ -157,7 +157,7 @@ class NetworkConfigProviderTest {
         var receivedToken: String? = null
         var receivedTenant: String? = null
         val config = object : NetworkConfigProvider by createTestConfig() {
-            override fun onNewTokenReceived(newToken: String, newTenant: String?) {
+            override fun onNewTokenReceived(newToken: String, newTenant: String?, officeId: Int?) {
                 receivedToken = newToken
                 receivedTenant = newTenant
             }
@@ -171,7 +171,7 @@ class NetworkConfigProviderTest {
     fun `onNewTokenReceived with null tenant`() {
         var receivedTenant: String? = "initial"
         val config = object : NetworkConfigProvider by createTestConfig() {
-            override fun onNewTokenReceived(newToken: String, newTenant: String?) {
+            override fun onNewTokenReceived(newToken: String, newTenant: String?, officeId: Int?) {
                 receivedTenant = newTenant
             }
         }
@@ -194,6 +194,6 @@ class NetworkConfigProviderTest {
         override val password: String = "123456"
         override val tenant: String = ""
         override val getLogoPath: String = "https://vis.xingchenwulian.com/deviceLogo/selectDeviceLogo"
-        override fun onNewTokenReceived(newToken: String, newTenant: String?) {}
+        override fun onNewTokenReceived(newToken: String, newTenant: String?, officeId: Int?) {}
     }
 }

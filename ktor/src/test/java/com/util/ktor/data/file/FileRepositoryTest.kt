@@ -39,7 +39,7 @@ class FileRepositoryTest {
             override val tenant: String = ""
             override val getLogoPath: String = "https://vis.xingchenwulian.com/deviceLogo/selectDeviceLogo"
             override fun getLoginKeyStyle(): LoginKeyStyle = LoginKeyStyle.CAMEL_CASE_V1
-            override fun onNewTokenReceived(newToken: String, newTenant: String?) {}
+            override fun onNewTokenReceived(newToken: String, newTenant: String?, officeId: Int?) {}
         }
     }
 

@@ -59,7 +59,7 @@ interface NetworkConfigProvider {
     val isLogEnabled: Boolean
         get() = false
 
-    fun onNewTokenReceived(token: String, tenant: String?)
+    fun onNewTokenReceived(token: String, tenant: String?, officeId: Int? = null)
 
     /**
      * Token 刷新（重新登录）失败时的回调。

@@ -204,7 +204,7 @@ fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installPlugins(
                                     else -> null
                                 }
                                 if (userToken != null) {
-                                    config.onNewTokenReceived(userToken.token, userToken.tenant)
+                                    config.onNewTokenReceived(userToken.token, userToken.tenant, userToken.officeId)
                                     if (config.isLogEnabled) Log.d(TAG, "Token 刷新成功")
                                     BearerTokens(accessToken = userToken.token, refreshToken = null)
                                 } else {

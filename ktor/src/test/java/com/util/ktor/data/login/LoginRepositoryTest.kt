@@ -44,7 +44,7 @@ class LoginRepositoryTest {
             override val tenant: String = ""
             override val getLogoPath: String = "https://vis.xingchenwulian.com/deviceLogo/selectDeviceLogo"
             override fun getLoginKeyStyle(): LoginKeyStyle = LoginKeyStyle.CAMEL_CASE_V1
-            override fun onNewTokenReceived(newToken: String, newTenant: String?) {}
+            override fun onNewTokenReceived(newToken: String, newTenant: String?, officeId: Int?) {}
         }
     }
 
@@ -68,7 +68,7 @@ class LoginRepositoryTest {
             )
         }
         val repo = createLoginRepo(engine)
-        val result = repo.passwordLogin(username = "admin", password = "123456")
+        val result = repo.passwordLogin(username = "admin", password = "123456", deviceNumber = "")
 
         assertTrue(result.isSuccess())
         val token = result.data!!
@@ -87,7 +87,7 @@ class LoginRepositoryTest {
             )
         }
         val repo = createLoginRepo(engine)
-        val result = repo.passwordLogin(username = "admin", password = "123456")
+        val result = repo.passwordLogin(username = "admin", password = "123456", deviceNumber = "")
 
         assertTrue(result.isSuccess())
         val token = result.data!!
@@ -106,7 +106,7 @@ class LoginRepositoryTest {
             )
         }
         val repo = createLoginRepo(engine)
-        val result = repo.passwordLogin(username = "admin", password = "123456")
+        val result = repo.passwordLogin(username = "admin", password = "123456", deviceNumber = "")
 
         assertTrue(result.isSuccess())
         val token = result.data!!
@@ -125,7 +125,7 @@ class LoginRepositoryTest {
             )
         }
         val repo = createLoginRepo(engine)
-        val result = repo.passwordLogin(username = "admin", password = "123456")
+        val result = repo.passwordLogin(username = "admin", password = "123456", deviceNumber = "")
 
         assertTrue(result.isSuccess())
         val token = result.data!!
@@ -151,7 +151,7 @@ class LoginRepositoryTest {
             )
         }
         val repo = createLoginRepo(engine)
-        val result = repo.passwordLogin(username = "admin", password = "123456")
+        val result = repo.passwordLogin(username = "admin", password = "123456", deviceNumber = "")
         assertNotNull(result)
     }
 
@@ -173,7 +173,7 @@ class LoginRepositoryTest {
         val client = HttpClient(engine) { install(ContentNegotiation) { json(json) } }
         val httpUtil = HttpUtil(httpClient = client, json = json, config = v2Config)
         val repo = LoginRepository(httpUtil, json, v2Config)
-        val result = repo.passwordLogin(username = "user", password = "pass")
+        val result = repo.passwordLogin(username = "user", password = "pass", deviceNumber = "")
         assertNotNull(result)
     }
 
@@ -188,7 +188,7 @@ class LoginRepositoryTest {
             )
         }
         val repo = createLoginRepo(engine)
-        val result = repo.passwordLogin(host = "custom-host", username = "u", password = "p")
+        val result = repo.passwordLogin(host = "custom-host", username = "u", password = "p", deviceNumber = "")
         assertNotNull(result)
     }
 
@@ -206,7 +206,7 @@ class LoginRepositoryTest {
             )
         }
         val repo = createLoginRepo(engine)
-        val result = repo.passwordLogin(username = "admin", password = "wrong")
+        val result = repo.passwordLogin(username = "admin", password = "wrong", deviceNumber = "")
 
         assertTrue(result.isError())
         assertEquals(401, result.code)
@@ -224,7 +224,7 @@ class LoginRepositoryTest {
             )
         }
         val repo = createLoginRepo(engine)
-        val result = repo.passwordLogin(username = "admin", password = "123456")
+        val result = repo.passwordLogin(username = "admin", password = "123456", deviceNumber = "")
 
         assertTrue(result.isError())
         assertEquals(500, result.code)
