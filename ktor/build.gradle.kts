@@ -65,6 +65,7 @@ dependencies {
     api(libs.ktor.serialization.kotlinx.json)
     api(libs.ktor.client.auth)
     api(libs.ktor.client.logging)
+    api(libs.ktor.client.websockets)
     //koin
     api(libs.koin.core)
 

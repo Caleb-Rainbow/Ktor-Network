@@ -21,6 +21,7 @@ import io.ktor.client.plugins.logging.ANDROID
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.plugins.logging.Logging
+import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -28,6 +29,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.URLProtocol
 import io.ktor.http.contentType
 import io.ktor.http.encodedPath
+import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.InternalAPI
 import kotlinx.coroutines.CancellationException
@@ -63,6 +65,29 @@ fun createNoAuthDefaultHttpClient(
             config {
                 protocols(listOf(okhttp3.Protocol.HTTP_1_1))
             }
+        }
+        installCommonPlugins(json, logLevel)
+    }
+}
+
+fun createWebsocketsHttpClient(
+    json: Json,
+    logLevel: LogLevel = LogLevel.NONE,
+): HttpClient {
+    return HttpClient(OkHttp) {
+        engine {
+            config {
+                protocols(listOf(okhttp3.Protocol.HTTP_1_1))
+                pingInterval(30, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }
+        install(WebSockets) {
+            contentConverter = KotlinxWebsocketSerializationConverter(json)
+        }
+        install(HttpTimeout) {
+            requestTimeoutMillis = 300_000
+            connectTimeoutMillis = 30_000
+            socketTimeoutMillis = 300_000
         }
         installCommonPlugins(json, logLevel)
     }
@@ -200,6 +225,7 @@ fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installPlugins(
                                     is JsonPrimitive -> {
                                         if (dataElement.isString) UserToken(token = dataElement.content) else null
                                     }
+
                                     is JsonObject -> json.decodeFromJsonElement<UserToken>(dataElement)
                                     else -> null
                                 }
