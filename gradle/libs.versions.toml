@@ -1,10 +1,10 @@
 [versions]
-agp = "9.1.1"
-kotlin = "2.3.21"
-ktor = "3.5.0"
+agp = "9.2.1"
+kotlin = "2.4.0"
+ktor = "3.5.1"
 serialization = "1.11.0"
 junit = "4.13.2"
-koin = "4.2.1"
+koin = "4.2.2"
 coroutines = "1.11.0"
 
 [libraries]
@@ -25,5 +25,6 @@ serialization = {module = "org.jetbrains.kotlinx:kotlinx-serialization-json",ver
 coroutines-test = {module = "org.jetbrains.kotlinx:kotlinx-coroutines-test",version.ref = "coroutines"}
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
 serialization = {id = "org.jetbrains.kotlin.plugin.serialization",version.ref = "kotlin"}
 
