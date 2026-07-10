@@ -46,7 +46,7 @@ publishing {
         create<MavenPublication>("release") {
             groupId = "com.github.Caleb-Rainbow"
             artifactId = "Ktor-Network"
-            version = "2026.05.11.01"
+            version = "2026.07.10.01"
 
             afterEvaluate {
                 from(components["release"])
