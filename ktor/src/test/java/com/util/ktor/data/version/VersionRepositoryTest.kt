@@ -135,7 +135,7 @@ class VersionRepositoryTest {
     fun `resolveInternalUpdateUrl does not double port when embedded in serverAddress`() = runTest {
         val embeddedPortConfig = object : NetworkConfigProvider by config {
             override val serverAddress: String = "http://192.168.0.8:9090"
-            override val serverPort: String = "8085"
+            override val serverPort: String = ""
         }
         var requestedUrls = mutableListOf<String>()
         val engine = MockEngine { request ->
@@ -146,6 +146,22 @@ class VersionRepositoryTest {
         repo.checkUpdateDual()
         val internalUrl = requestedUrls.first { it.contains("192.168.0.8:9090") }
         assertTrue(internalUrl.contains("9090"))
+    }
+
+    @Test
+    fun `resolveInternalUpdateUrl uses separate port and common prefix`() = runTest {
+        val prefixedConfig = object : NetworkConfigProvider by config {
+            override val serverAddress = "https://aa.com:9090/stage-api"
+            override val serverPort = "3823"
+            override val serverPathPrefix = "/stage-api"
+        }
+        val urls = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            urls += request.url.toString()
+            respond(successVersionJson, headers = jsonHeaders)
+        }
+        createVersionRepoWithConfig(engine, prefixedConfig).checkUpdateDual()
+        assertTrue(urls.any { it.startsWith("https://aa.com:3823/stage-api/system/appversion/checkUpdate/") })
     }
 
     @Test

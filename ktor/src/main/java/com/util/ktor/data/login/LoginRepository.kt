@@ -2,12 +2,14 @@ package com.util.ktor.data.login
 
 import com.util.ktor.HttpUtil
 import com.util.ktor.config.NetworkConfigProvider
+import com.util.ktor.config.ServerUrl
 import com.util.ktor.createLoginModel
 import com.util.ktor.data.login.model.UserToken
 import com.util.ktor.model.CustomResultCode
 import com.util.ktor.model.ResultCodeType
 import com.util.ktor.model.ResultModel
 import io.ktor.client.request.setBody
+import io.ktor.client.plugins.auth.AuthCircuitBreaker
 import io.ktor.client.request.url
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
@@ -40,10 +42,12 @@ class LoginRepository(
         password: String,
         deviceNumber: String,
     ): ResultModel<UserToken> {
-        val path = host + config.loginPath
-
         val rawBody: String = try {
+            val path = if (host.isBlank()) config.loginPath
+                else ServerUrl.resolve(ServerUrl.baseUrl(host), config.loginPath)
             httpUtil.executeRawRequest {
+                // 校验新服务器或新前缀时，不携带旧连接的令牌，也不触发旧账号自动刷新。
+                attributes.put(AuthCircuitBreaker, Unit)
                 method = HttpMethod.Post
                 if (path.startsWith("http://") || path.startsWith("https://")) {
                     url(path)

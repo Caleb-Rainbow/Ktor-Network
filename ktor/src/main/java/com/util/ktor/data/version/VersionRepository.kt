@@ -183,10 +183,9 @@ class VersionRepository(
             path
         }
 
-        val address = config.serverAddress.trimEnd('/')
-        val hasEmbeddedPort = address.substringAfter("://", "").contains(":")
-        val base = if (hasEmbeddedPort) address else "$address:${config.serverPort.trim()}"
-
-        return "$base${if (relativePath.startsWith("/")) "" else "/"}$relativePath"
+        val base = com.util.ktor.config.ServerUrl.baseUrl(
+            config.serverAddress, config.serverPort, config.serverPathPrefix
+        )
+        return com.util.ktor.config.ServerUrl.resolve(base, relativePath)
     }
 }

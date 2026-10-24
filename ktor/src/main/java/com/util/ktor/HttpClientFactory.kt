@@ -2,6 +2,7 @@ package com.util.ktor
 
 import android.util.Log
 import com.util.ktor.config.NetworkConfigProvider
+import com.util.ktor.config.ServerUrl
 import com.util.ktor.data.login.model.UserToken
 import com.util.ktor.model.ResultModel
 import com.util.ktor.plugin.AuthRefreshLock
@@ -12,6 +13,8 @@ import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngineConfig
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.DefaultRequest
+import io.ktor.client.plugins.api.SetupRequest
+import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.auth.Auth
 import io.ktor.client.plugins.auth.providers.BearerTokens
@@ -26,7 +29,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
-import io.ktor.http.URLProtocol
+import io.ktor.http.URLBuilder
 import io.ktor.http.contentType
 import io.ktor.http.encodedPath
 import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
@@ -146,6 +149,20 @@ fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installPlugins(
     val logLevel = if (config.isLogEnabled) LogLevel.ALL else LogLevel.NONE
     installCommonPlugins(json, logLevel)
 
+    // 在默认参数和认证处理前补齐相对 URL。DefaultRequest 会用以 / 开头的接口
+    // 覆盖基础路径，因此公共前缀不能仅配置在 DefaultRequest 的 URL 中。
+    install(createClientPlugin("SyncServerUrl") {
+        on(SetupRequest) { request ->
+            if (request.url.host.isEmpty()) {
+                val resolved = URLBuilder(ServerUrl.resolve(config.serverBaseUrl, request.url.encodedPath))
+                request.url.protocol = resolved.protocol
+                request.url.host = resolved.host
+                request.url.port = resolved.port
+                request.url.encodedPath = resolved.encodedPath
+            }
+        }
+    })
+
     install(CustomAuthTriggerPlugin) {
         this.json = json
     }
@@ -172,7 +189,8 @@ fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installPlugins(
             }
 
             sendWithoutRequest { request ->
-                val isLoginPath = request.url.encodedPath == config.loginPath
+                val isLoginPath = request.url.encodedPath ==
+                    URLBuilder(ServerUrl.resolve(config.serverBaseUrl, config.loginPath)).encodedPath
                 val hasToken = config.token.isNotEmpty()
                 !isLoginPath && hasToken
             }
@@ -256,22 +274,7 @@ fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installPlugins(
     }
 
     install(DefaultRequest) {
-        val uri = java.net.URI(config.serverAddress)
-        val host = uri.host
-            ?: config.serverAddress.removePrefix("https://").removePrefix("http://")
-        val protocol = when (uri.scheme) {
-            "https" -> URLProtocol.HTTPS
-            "http" -> URLProtocol.HTTP
-            else -> if (config.serverAddress.startsWith("https://")) URLProtocol.HTTPS else URLProtocol.HTTP
-        }
-        val port = config.serverPort.toIntOrNull() ?: uri.port.takeIf { it != -1 }
-
-        url {
-            this.protocol = protocol
-            this.host = host
-            port?.let { this.port = it }
-            contentType(ContentType.Application.Json)
-        }
+        contentType(ContentType.Application.Json)
         val tenant = config.tenant
         if (tenant.isNotEmpty()) {
             header("tenant", tenant)

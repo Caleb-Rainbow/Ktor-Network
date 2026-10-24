@@ -4,6 +4,13 @@ interface NetworkConfigProvider {
     val serverAddress: String
     val serverPort: String
 
+    /** 所有相对 API 路径共用的前缀，例如 /stage-api；默认为空以兼容旧配置。 */
+    val serverPathPrefix: String
+        get() = ""
+
+    val serverBaseUrl: String
+        get() = ServerUrl.baseUrl(serverAddress, serverPort, serverPathPrefix)
+
     /**
      * 当前认证 Token。
      *
