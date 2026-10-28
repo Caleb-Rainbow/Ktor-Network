@@ -7,6 +7,7 @@ import com.util.ktor.data.login.model.UserToken
 import com.util.ktor.model.ResultModel
 import com.util.ktor.plugin.AuthRefreshLock
 import com.util.ktor.plugin.CustomAuthTriggerPlugin
+import com.util.ktor.plugin.StreamingResponse
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.call.body
@@ -129,6 +130,7 @@ internal fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installCommonPlugi
         install(Logging) {
             logger = Logger.ANDROID
             level = logLevel
+            filter { it.attributes.getOrNull(StreamingResponse) != true }
         }
     }
 }

@@ -26,6 +26,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.coroutines.CoroutineContext
 
+/** 流式调用自行解析业务状态码，认证探测和正文日志都不得预读其响应体。 */
+val StreamingResponse = AttributeKey<Boolean>("StreamingResponse")
+
 class AuthRefreshLock {
     private val _mutex = Mutex()
 
@@ -64,7 +67,8 @@ class CustomAuthTriggerPlugin(private val config: Config) {
         @InternalAPI
         override fun install(plugin: CustomAuthTriggerPlugin, scope: HttpClient) {
             scope.receivePipeline.intercept(HttpReceivePipeline.After) { response ->
-                if (response.status == HttpStatusCode.OK &&
+                if (response.call.request.attributes.getOrNull(StreamingResponse) != true &&
+                    response.status == HttpStatusCode.OK &&
                     response.contentType()?.match(ContentType.Application.Json) == true &&
                     (response.contentLength() ?: 0L) <= plugin.config.maxBodySizeForCheck
                 ) {
