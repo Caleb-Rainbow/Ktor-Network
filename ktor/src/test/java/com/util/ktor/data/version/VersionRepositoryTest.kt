@@ -8,6 +8,8 @@ import com.util.ktor.model.CustomResultCode
 import com.util.ktor.model.ResultModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
+import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -16,9 +18,16 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Before
@@ -59,6 +68,12 @@ class VersionRepositoryTest {
         }
     }
 
+    // 模拟网络与超时共用虚拟时钟，避免真实 IO 调度前测试已跳到 15 秒超时。
+    private fun TestScope.testEngine(handler: MockRequestHandler) = MockEngine(MockEngineConfig().apply {
+        dispatcher = StandardTestDispatcher(testScheduler)
+        addHandler(handler)
+    })
+
     private fun createVersionRepo(engine: MockEngine): VersionRepository {
         val client = HttpClient(engine) {
             install(ContentNegotiation) { json(json) }
@@ -83,7 +98,7 @@ class VersionRepositoryTest {
     @Test
     fun `resolveInternalUpdateUrl extracts path from absolute URL`() = runTest {
         var requestedUrls = mutableListOf<String>()
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             requestedUrls.add(request.url.toString())
             respond(successVersionJson, headers = jsonHeaders)
         }
@@ -103,7 +118,7 @@ class VersionRepositoryTest {
             override val checkUpdatePath: String = "/api/version/check"
         }
         var requestedUrls = mutableListOf<String>()
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             requestedUrls.add(request.url.toString())
             respond(successVersionJson, headers = jsonHeaders)
         }
@@ -120,7 +135,7 @@ class VersionRepositoryTest {
             override val checkUpdatePath: String = "https://example.com/api/version?type=stable"
         }
         var requestedUrls = mutableListOf<String>()
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             requestedUrls.add(request.url.toString())
             respond(successVersionJson, headers = jsonHeaders)
         }
@@ -138,7 +153,7 @@ class VersionRepositoryTest {
             override val serverPort: String = ""
         }
         var requestedUrls = mutableListOf<String>()
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             requestedUrls.add(request.url.toString())
             respond(successVersionJson, headers = jsonHeaders)
         }
@@ -156,7 +171,7 @@ class VersionRepositoryTest {
             override val serverPathPrefix = "/stage-api"
         }
         val urls = mutableListOf<String>()
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             urls += request.url.toString()
             respond(successVersionJson, headers = jsonHeaders)
         }
@@ -171,7 +186,7 @@ class VersionRepositoryTest {
             override val serverPort: String = "443"
         }
         var requestedUrls = mutableListOf<String>()
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             requestedUrls.add(request.url.toString())
             respond(successVersionJson, headers = jsonHeaders)
         }
@@ -187,7 +202,7 @@ class VersionRepositoryTest {
             override val serverPort: String = "8085"
         }
         var requestedUrls = mutableListOf<String>()
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             requestedUrls.add(request.url.toString())
             respond(successVersionJson, headers = jsonHeaders)
         }
@@ -202,7 +217,7 @@ class VersionRepositoryTest {
 
     @Test
     fun `checkUpdate returns success with valid response`() = runTest {
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             respond(successVersionJson, headers = jsonHeaders)
         }
         val repo = createVersionRepo(engine)
@@ -219,7 +234,7 @@ class VersionRepositoryTest {
         val errorConfig = object : NetworkConfigProvider by config {
             override val checkUpdatePath: String = "https://example.com/api/version"
         }
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             respond("not json", headers = jsonHeaders)
         }
         val repo = createVersionRepoWithConfig(engine, errorConfig)
@@ -233,7 +248,7 @@ class VersionRepositoryTest {
         val errorConfig = object : NetworkConfigProvider by config {
             override val checkUpdatePath: String = "https://example.com/api/version"
         }
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             respondError(HttpStatusCode.InternalServerError)
         }
         val repo = createVersionRepoWithConfig(engine, errorConfig)
@@ -248,7 +263,7 @@ class VersionRepositoryTest {
     @Test
     fun `checkUpdateDual returns successful result when both succeed`() = runTest {
         var requestCount = 0
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             requestCount++
             respond(successVersionJson, headers = jsonHeaders)
         }
@@ -260,7 +275,7 @@ class VersionRepositoryTest {
 
     @Test
     fun `checkUpdateDual returns Internal when external fails`() = runTest {
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             if (request.url.host == "vis.xingchenwulian.com") {
                 respond(errorVersionJson, headers = jsonHeaders)
             } else {
@@ -275,7 +290,7 @@ class VersionRepositoryTest {
 
     @Test
     fun `checkUpdateDual returns External when internal fails`() = runTest {
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             if (request.url.host != "vis.xingchenwulian.com") {
                 respondError(HttpStatusCode.ServiceUnavailable)
             } else {
@@ -290,7 +305,7 @@ class VersionRepositoryTest {
 
     @Test
     fun `checkUpdateDual returns error when both fail`() = runTest {
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             respondError(HttpStatusCode.ServiceUnavailable)
         }
         val repo = createVersionRepo(engine)
@@ -301,7 +316,7 @@ class VersionRepositoryTest {
 
     @Test
     fun `checkUpdateDual returns Internal when external fails with error code`() = runTest {
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             if (request.url.host == "vis.xingchenwulian.com") {
                 respondError(HttpStatusCode.GatewayTimeout)
             } else {
@@ -316,7 +331,7 @@ class VersionRepositoryTest {
 
     @Test
     fun `checkUpdateDual prefers first successful result`() = runTest {
-        val engine = MockEngine { request ->
+        val engine = testEngine { request ->
             respond(successVersionJson, headers = jsonHeaders)
         }
         val repo = createVersionRepo(engine)
@@ -325,13 +340,151 @@ class VersionRepositoryTest {
         // Either External or Internal is fine when both succeed
     }
 
+    @Test
+    fun `version-aware dual check waits for update after current older or empty response from either channel`() = runTest {
+        val noUpdateResponses = listOf(
+            successVersionJson,
+            successVersionJson.replace("\"code\":10", "\"code\":9"),
+            """{"code":200,"msg":"成功","data":null}"""
+        )
+        for (fastExternal in listOf(true, false)) {
+            for (noUpdateResponse in noUpdateResponses) {
+                val hosts = mutableListOf<String>()
+                val engine = MockEngine(MockEngineConfig().apply {
+                    dispatcher = StandardTestDispatcher(testScheduler)
+                    addHandler { request ->
+                        hosts += request.url.host
+                        if ((request.url.host == "vis.xingchenwulian.com") == fastExternal) {
+                            respond(noUpdateResponse, headers = jsonHeaders)
+                        } else {
+                            delay(100)
+                            respond(successVersionJson.replace("\"code\":10", "\"code\":11"), headers = jsonHeaders)
+                        }
+                    }
+                })
+                val result = createVersionRepo(engine).checkUpdateDual(currentVersionCode = 10)
+                assertEquals(setOf("vis.xingchenwulian.com", "192.168.0.8"), hosts.toSet())
+                assertTrue(result.result.isSuccess())
+                assertEquals(11, result.result.data?.code)
+                if (fastExternal) assertIs<UpdateCheckResult.Internal>(result)
+                else assertIs<UpdateCheckResult.External>(result)
+            }
+        }
+    }
+
+    @Test
+    fun `version-aware dual check returns update promptly and cancels stalled channel`() = runTest {
+        for (updateExternal in listOf(true, false)) {
+            var requestCount = 0
+            var stalledCancelled = false
+            val engine = MockEngine(MockEngineConfig().apply {
+                dispatcher = StandardTestDispatcher(testScheduler)
+                addHandler { request ->
+                    requestCount++
+                    if ((request.url.host == "vis.xingchenwulian.com") == updateExternal) {
+                        delay(100)
+                        respond(successVersionJson, headers = jsonHeaders)
+                    } else {
+                        try { awaitCancellation() }
+                        finally { stalledCancelled = true }
+                    }
+                }
+            })
+            val started = currentTime
+            val result = createVersionRepo(engine).checkUpdateDual(currentVersionCode = 9)
+            assertEquals(10, result.result.data?.code)
+            assertEquals(2, requestCount)
+            assertEquals(100L, currentTime - started)
+            assertTrue(stalledCancelled)
+        }
+    }
+
+    @Test
+    fun `version-aware dual check preserves no-update success if other channel times out`() = runTest {
+        for (successExternal in listOf(true, false)) {
+            val engine = MockEngine(MockEngineConfig().apply {
+                dispatcher = StandardTestDispatcher(testScheduler)
+                addHandler { request ->
+                    if ((request.url.host == "vis.xingchenwulian.com") == successExternal) {
+                        respond(successVersionJson, headers = jsonHeaders)
+                    } else {
+                        awaitCancellation()
+                    }
+                }
+            })
+            val started = currentTime
+            val result = createVersionRepo(engine).checkUpdateDual(currentVersionCode = 10)
+            assertTrue(result.result.isSuccess())
+            assertEquals(10, result.result.data?.code)
+            assertEquals(15_000L, currentTime - started)
+        }
+    }
+
+    @Test
+    fun `version-aware dual check preserves no-update success if other channel fails`() = runTest {
+        for (successExternal in listOf(true, false)) {
+            val engine = MockEngine(MockEngineConfig().apply {
+                dispatcher = StandardTestDispatcher(testScheduler)
+                addHandler { request ->
+                    if ((request.url.host == "vis.xingchenwulian.com") == successExternal) {
+                        respond("""{"code":200,"msg":"成功","data":null}""", headers = jsonHeaders)
+                    } else {
+                        delay(100)
+                        respond(errorVersionJson, headers = jsonHeaders)
+                    }
+                }
+            })
+            val result = createVersionRepo(engine).checkUpdateDual(currentVersionCode = 10)
+            assertTrue(result.result.isSuccess())
+            assertNull(result.result.data)
+        }
+    }
+
+    @Test
+    fun `version-aware dual check prefers external error when both channels fail`() = runTest {
+        val engine = MockEngine(MockEngineConfig().apply {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { request ->
+                respond(if (request.url.host == "vis.xingchenwulian.com") errorVersionJson
+                    else """{"code":501,"msg":"内网失败"}""", headers = jsonHeaders)
+            }
+        })
+        val result = createVersionRepo(engine).checkUpdateDual(currentVersionCode = 10)
+        assertIs<UpdateCheckResult.External>(result)
+        assertEquals(500, result.result.code)
+    }
+
+    @Test
+    fun `cancelling version-aware dual check cancels both requests without returning failure`() = runTest {
+        var started = 0
+        var cancelled = 0
+        var returned = false
+        val engine = MockEngine(MockEngineConfig().apply {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler {
+                started++
+                try { awaitCancellation() }
+                finally { cancelled++ }
+            }
+        })
+        val job = launch {
+            createVersionRepo(engine).checkUpdateDual(currentVersionCode = 10)
+            returned = true
+        }
+        runCurrent()
+        assertEquals(2, started)
+        job.cancelAndJoin()
+        assertEquals(2, cancelled)
+        assertTrue(!returned)
+    }
+
     //endregion
 
     //region checkUpdateFlow tests
 
     @Test
     fun `checkUpdateFlow emits immediately on collection`() = runTest {
-        val engine = MockEngine { respond(successVersionJson, headers = jsonHeaders) }
+        val engine = testEngine { respond(successVersionJson, headers = jsonHeaders) }
         val repo = createVersionRepo(engine)
         var receivedCount = 0
         var firstResult: ResultModel<Version>? = null
@@ -352,7 +505,7 @@ class VersionRepositoryTest {
 
     @Test
     fun `checkUpdateFlow emits on interval`() = runTest {
-        val engine = MockEngine { respond(successVersionJson, headers = jsonHeaders) }
+        val engine = testEngine { respond(successVersionJson, headers = jsonHeaders) }
         val repo = createVersionRepo(engine)
         val results = mutableListOf<ResultModel<Version>>()
 
@@ -371,7 +524,7 @@ class VersionRepositoryTest {
 
     @Test
     fun `checkUpdateFlow stops when collector cancels`() = runTest {
-        val engine = MockEngine { respond(successVersionJson, headers = jsonHeaders) }
+        val engine = testEngine { respond(successVersionJson, headers = jsonHeaders) }
         val repo = createVersionRepo(engine)
         val results = mutableListOf<ResultModel<Version>>()
 
@@ -390,7 +543,7 @@ class VersionRepositoryTest {
 
     @Test
     fun `checkUpdateFlow with useDualNetwork delegates to checkUpdateDual`() = runTest {
-        val engine = MockEngine { respond(successVersionJson, headers = jsonHeaders) }
+        val engine = testEngine { respond(successVersionJson, headers = jsonHeaders) }
         val repo = createVersionRepo(engine)
         var received = false
 
@@ -407,7 +560,7 @@ class VersionRepositoryTest {
 
     @Test
     fun `checkUpdateFlow throws on invalid interval`() = runTest {
-        val engine = MockEngine { respond("ok") }
+        val engine = testEngine { respond("ok") }
         val repo = createVersionRepo(engine)
         val flow = repo.checkUpdateFlow(intervalMs = 0L)
 
@@ -425,7 +578,7 @@ class VersionRepositoryTest {
             override val checkUpdatePath: String = "https://example.com/api/version"
             override val requestTimeoutMillis: Long = 5_000L
         }
-        val engine = MockEngine { respond("invalid json", headers = jsonHeaders) }
+        val engine = testEngine { respond("invalid json", headers = jsonHeaders) }
         val repo = createVersionRepoWithConfig(engine, errorConfig)
         var receivedError = false
 

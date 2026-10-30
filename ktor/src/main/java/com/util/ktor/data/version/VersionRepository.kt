@@ -63,7 +63,13 @@ class VersionRepository(
      * 并行发送两个请求，返回最先成功的结果；若第一个完成的失败，则等待第二个。
      * 双通道模式下每个请求有 15 秒超时，两个请求均失败时优先返回外网错误。
      */
-    suspend fun checkUpdateDual(): UpdateCheckResult = coroutineScope {
+    suspend fun checkUpdateDual(): UpdateCheckResult = checkUpdateDual(currentVersionCode = null)
+
+    /**
+     * 传入当前版本号后，仅在发现新版本时提前返回；无更新的成功响应会等待另一通道，
+     * 避免较快的旧版本或空数据响应取消另一通道的新版本。未传入版本号时保持原有行为。
+     */
+    suspend fun checkUpdateDual(currentVersionCode: Int?): UpdateCheckResult = coroutineScope {
         val externalJob = async { checkUpdateAt(config.checkUpdatePath, DUAL_CHECK_TIMEOUT_MS) }
         val internalJob = async { checkUpdateAt(resolveInternalUpdateUrl(), DUAL_CHECK_TIMEOUT_MS) }
 
@@ -73,7 +79,8 @@ class VersionRepository(
             internalJob.onAwait { Triple(it, false, externalJob) }
         }
 
-        if (firstResult.isSuccess()) {
+        if (firstResult.isSuccess() && (currentVersionCode == null ||
+                    firstResult.data?.let { it.code > currentVersionCode } == true)) {
             secondJob.cancel()
             return@coroutineScope if (isExternal) {
                 UpdateCheckResult.External(firstResult)
@@ -90,9 +97,14 @@ class VersionRepository(
             httpUtil.handleException(e)
         }
 
-        if (secondResult.isSuccess()) {
+        // 首个成功响应可能只是“无更新”，优先保留两端成功响应中版本号较高的结果。
+        if (secondResult.isSuccess() && (!firstResult.isSuccess() ||
+                    (secondResult.data?.code ?: Int.MIN_VALUE) > (firstResult.data?.code ?: Int.MIN_VALUE))) {
             if (isExternal) UpdateCheckResult.Internal(secondResult)
             else UpdateCheckResult.External(secondResult)
+        } else if (firstResult.isSuccess()) {
+            if (isExternal) UpdateCheckResult.External(firstResult)
+            else UpdateCheckResult.Internal(firstResult)
         } else {
             UpdateCheckResult.External(if (isExternal) firstResult else secondResult)
         }
