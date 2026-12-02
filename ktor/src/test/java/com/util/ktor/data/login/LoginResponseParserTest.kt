@@ -63,8 +63,8 @@ class LoginResponseParserTest {
         val token = parse("""{"msg":"操作成功","code":200,"deptId":2,"tenant":"dev","token":"eyJhbG"}""")
         assertNotNull(token)
         assertEquals("eyJhbG", token.token)
-        assertNull(token.officeId)
-        assertNull(token.tenant)
+        assertEquals(2, token.officeId)
+        assertEquals("dev", token.tenant)
     }
 
     @Test

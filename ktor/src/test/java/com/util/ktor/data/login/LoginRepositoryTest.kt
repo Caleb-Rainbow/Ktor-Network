@@ -130,8 +130,8 @@ class LoginRepositoryTest {
         assertTrue(result.isSuccess())
         val token = result.data!!
         assertEquals("eyJhbG", token.token)
-        assertNull(token.officeId)
-        assertNull(token.tenant)
+        assertEquals(2, token.officeId)
+        assertEquals("dev", token.tenant)
     }
 
     //endregion

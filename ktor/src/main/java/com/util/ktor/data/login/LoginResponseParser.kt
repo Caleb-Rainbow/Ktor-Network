@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.intOrNull
 
 /**
  * 从登录响应 JSON 中提取 UserToken。
@@ -20,6 +21,14 @@ import kotlinx.serialization.json.decodeFromJsonElement
  */
 fun parseLoginUserToken(json: Json, response: JsonObject): UserToken? {
     val tokenElement = response["token"]
+    if (tokenElement is JsonPrimitive && tokenElement.isString) {
+        return UserToken(
+            token = tokenElement.content,
+            officeId = (response["officeId"] as? JsonPrimitive)?.intOrNull
+                ?: (response["deptId"] as? JsonPrimitive)?.intOrNull,
+            tenant = (response["tenant"] as? JsonPrimitive)?.takeIf { it.isString }?.content,
+        )
+    }
     if (tokenElement != null) {
         val token = tokenElement.toUserToken(json)
         if (token != null) return token
